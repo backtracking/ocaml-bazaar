@@ -7,15 +7,15 @@ module UF = Uf.Int
 type tile = { n: bool; w: bool; s: bool; e: bool }
   (** true means open *)
 
+let closed = { n = false; w = false; s = false; e = false }
+
 type maze = {
   grid: tile Grid.t;
   start: Grid.position;
 }
 
-let empty = { n = false; w = false; s = false; e = false }
-
 let create ~height ~width =
-  Grid.make height width empty
+  Grid.make height width closed
 
 let connect g f p =
   let set_north p = set g p { (get g p) with n = true } in
@@ -33,9 +33,9 @@ let shuffle_list l =
   let a = Array.of_list l in Array.shuffle ~rand:Random.int a; a
 
 let run_dfs ~height ~width ~start g =
-  let rec dfs ?from p = if get g p == empty then (
+  let rec dfs ?from p = if get g p == closed then (
     (match from with None -> () | Some f -> connect g f p);
-    let s = fold4 (fun q t s -> if t == empty then q::s else s)
+    let s = fold4 (fun q t s -> if t == closed then q::s else s)
               g p [] in
     shuffle_list s |> Array.iter @@ fun q -> dfs ~from:p q
     ) in
@@ -80,6 +80,11 @@ let random_set s =
   try S.iter (fun x -> if !i = 0 then raise (Found x); decr i) s; assert false
   with Found x -> x
 
+(* Ref:
+     David Bruce Wilson.
+     Generating random spanning trees more quickly than the cover time.
+     STOC 1996. *)
+
 let run_wilson ~height ~width ~start g =
   let n = height * width in
   let cell (i,j) = i * width + j in
@@ -87,7 +92,6 @@ let run_wilson ~height ~width ~start g =
   tree.(cell start) <- true;
   let next = Array.make n (0,0) in
   let rec walk p =
-    Format.eprintf "  walk %a@." print_position p;
     if not tree.(cell p) then (
     let s = fold4 (fun q t s -> q :: s) g p [] in
     let q = random_list s in
@@ -99,13 +103,11 @@ let run_wilson ~height ~width ~start g =
   let rec add p =
     tree.(cell p) <- true; todo := S.remove p !todo;
     let q = next.(cell p) in
-    Format.eprintf "  add %a -- %a@." print_position p print_position q;
     connect g p q;
     if not tree.(cell q) then add q
   in
   while S.cardinal !todo > 0 do
     let p = random_set !todo in
-    Format.eprintf "from p = %a@." print_position p;
     walk p; add p
   done
 
@@ -113,6 +115,8 @@ let wrapper f ~height ~width ?(start=0,0) () =
   let grid = create ~height ~width in
   f ~height ~width ~start grid;
   { grid; start }
+
+type generator = height:int -> width:int -> ?start:Grid.position -> unit -> maze
 
 let gen_dfs    = wrapper run_dfs
 let gen_uf     = wrapper run_uf

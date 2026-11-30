@@ -1,4 +1,5 @@
 
+open Format
 open Graphics
 open Maze
 
@@ -9,6 +10,8 @@ let debug = ref false
 let seed = ref None
 
 type algo = Adfs | Auf | Awilson
+let name = function Adfs -> "DFS" | Auf -> "Union-Find" | Awilson -> "Wilson"
+
 let algo = ref Auf
 let set_algo s = match String.lowercase_ascii s with
   | "dfs"    -> algo := Adfs
@@ -30,22 +33,14 @@ let () =
   Arg.parse speclist anon_fun usage_msg
 
 let height = !height and width = !width
-let () = Format.printf "size %dx%d@." height width
+let () = printf "size %dx%d@." height width
 let () = match !seed with
   | Some s -> Random.init s
   | None when !debug -> ()
   | None -> Random.self_init ();
             let s = Random.bits () in
-            Format.printf "seed %d@." s;
+            printf "seed %d@." s;
             Random.init s
-
-let gen = match !algo with
-  | Adfs    -> gen_dfs
-  | Auf     -> gen_uf
-  | Awilson -> gen_wilson
-
-let maze = gen ~height ~width ()
-let () = let i,j = maze.start in Format.eprintf "start = %d,%d@." i j
 
 let step = !window_size / max height width
 let pen = max 1 (step / 5)
@@ -60,13 +55,50 @@ let draw_tile p t =
   if not t.e then (moveto (x+step) (y+step); lineto (x+step) y);
   if not t.s then (moveto (x+step) y; lineto x y)
 
-let () =
-  open_graph (Printf.sprintf " %dx%d"
-                (width * step + pen + delta) (height * step + pen + delta));
+let draw maze =
+  clear_graph ();
   set_line_width pen;
   set_color black;
   Grid.iter draw_tile maze.grid;
   set_color red;
   let x, y = xy maze.start in
-  fill_circle (x + step/2) (y + step/2) (2 * pen);
-  ignore (read_key ())
+  fill_circle (x + step/2) (y + step/2) (2 * pen)
+
+let start = ref None
+
+let restart () =
+  printf "generate using %s algorithm@." (name !algo);
+  let gen = match !algo with
+  | Adfs    -> gen_dfs
+  | Auf     -> gen_uf
+  | Awilson -> gen_wilson in
+  let maze = gen ~height ~width ?start:!start () in
+  let i,j = maze.start in
+  printf "start = %d,%d@." i j;
+  draw maze
+
+let () =
+  printf "Maze Generation
+
+Keys:
+  q: exit
+  n: new maze
+  r: random start
+  d: use DFS algorithm
+  u: use union-find algorithm
+  w: use Wilson algorithm
+  @.";
+  open_graph (Printf.sprintf " %dx%d"
+                (width * step + pen + delta) (height * step + pen + delta));
+  restart ();
+  try while true do
+    let st = wait_next_event [Button_down; Key_pressed] in
+    if st.keypressed then match st.key with
+    | 'q' -> raise Exit
+    | 'n' -> restart ()
+    | 'd' -> algo := Adfs; restart ()
+    | 'u' -> algo := Auf; restart ()
+    | 'w' -> algo := Awilson; restart ()
+    | 'r' -> start := Some (Random.int height, Random.int width); restart ()
+    | _   -> ()
+  done with Exit -> close_graph ()
