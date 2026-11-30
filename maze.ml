@@ -1,0 +1,119 @@
+
+(** Perfect maze generation *)
+
+open Grid
+module UF = Uf.Int
+
+type tile = { n: bool; w: bool; s: bool; e: bool }
+  (** true means open *)
+
+type maze = {
+  grid: tile Grid.t;
+  start: Grid.position;
+}
+
+let empty = { n = false; w = false; s = false; e = false }
+
+let create ~height ~width =
+  Grid.make height width empty
+
+let connect g f p =
+  let set_north p = set g p { (get g p) with n = true } in
+  let set_south p = set g p { (get g p) with s = true } in
+  let set_west  p = set g p { (get g p) with w = true } in
+  let set_east  p = set g p { (get g p) with e = true } in
+  if north f = p then (set_north f; set_south p) else
+  if south f = p then (set_south f; set_north p) else
+  if west  f = p then (set_west  f; set_east  p) else
+  if east  f = p then (set_east  f; set_west  p) else assert false
+
+let random_list l =
+  List.nth l (Random.int (List.length l))
+let shuffle_list l =
+  let a = Array.of_list l in Array.shuffle ~rand:Random.int a; a
+
+let run_dfs ~height ~width ~start g =
+  let rec dfs ?from p = if get g p == empty then (
+    (match from with None -> () | Some f -> connect g f p);
+    let s = fold4 (fun q t s -> if t == empty then q::s else s)
+              g p [] in
+    shuffle_list s |> Array.iter @@ fun q -> dfs ~from:p q
+    ) in
+  dfs start
+
+(* perfect maze using Union-Find
+   ensures that `start` has a single neighbor *)
+let run_uf ~height ~width ~start g =
+  (* 1. build all possible connections *)
+  let walls = ref [] in
+  let walls_start = ref [] in
+  let add p q =
+    if p = start || q = start then
+      walls_start := (p, q) :: !walls_start
+    else
+      walls := (p, q) :: !walls in
+  for i = 0 to height - 1 do
+    for j = 0 to width - 1 do
+      let p = i, j in
+      if j < width - 1 then add p (east p);
+      if i < height - 1 then add p (south p)
+    done
+  done;
+  walls := random_list !walls_start :: !walls;
+  (* 2. consider them in a random order, and connect if not yet *)
+  let n = height * width in
+  let uf = UF.create n in
+  let cell (i, j) = i * width + j in
+  let connect (p, q) =
+    let cp = cell p and cq = cell q in
+    if not (UF.same_class uf cp cq) then (
+      connect g p q; UF.union uf cp cq
+    ) in
+  shuffle_list !walls |> Array.iter connect
+
+module S = Set.Make(struct type t = position let equal = (=) let compare = compare end)
+let print_position fmt (i,j) = Format.fprintf fmt "%d,%d" i j
+
+let random_set s =
+  let exception Found of position in
+  let i = ref (Random.int (S.cardinal s)) in
+  try S.iter (fun x -> if !i = 0 then raise (Found x); decr i) s; assert false
+  with Found x -> x
+
+let run_wilson ~height ~width ~start g =
+  let n = height * width in
+  let cell (i,j) = i * width + j in
+  let tree = Array.make n false in
+  tree.(cell start) <- true;
+  let next = Array.make n (0,0) in
+  let rec walk p =
+    Format.eprintf "  walk %a@." print_position p;
+    if not tree.(cell p) then (
+    let s = fold4 (fun q t s -> q :: s) g p [] in
+    let q = random_list s in
+    next.(cell p) <- q;
+    walk q
+  ) in
+  let todo = ref (fold (fun p _ s -> S.add p s) g S.empty
+                  |> S.remove start) in
+  let rec add p =
+    tree.(cell p) <- true; todo := S.remove p !todo;
+    let q = next.(cell p) in
+    Format.eprintf "  add %a -- %a@." print_position p print_position q;
+    connect g p q;
+    if not tree.(cell q) then add q
+  in
+  while S.cardinal !todo > 0 do
+    let p = random_set !todo in
+    Format.eprintf "from p = %a@." print_position p;
+    walk p; add p
+  done
+
+let wrapper f ~height ~width ?(start=0,0) () =
+  let grid = create ~height ~width in
+  f ~height ~width ~start grid;
+  { grid; start }
+
+let gen_dfs    = wrapper run_dfs
+let gen_uf     = wrapper run_uf
+let gen_wilson = wrapper run_wilson

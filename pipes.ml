@@ -112,7 +112,11 @@ let draw () =
     let color = if UF.same_class uf (cell p) c0 then blue else black in
     draw_tile ~color p t in
   Grid.iter draw_tile state.grid;
-  if state.game && UF.num_classes uf = 1 then printf "Well done!@.";
+  if state.game && UF.num_classes uf = 1 then (
+    printf "Well done!@.";
+    set_window_title "Well done!"
+  ) else
+    set_window_title "";
   synchronize ()
 
 let random_list l =
@@ -207,13 +211,17 @@ let set_size size =
   restart ()
 
 let () =
-  printf "Keys:
+  printf "Rotate the tiles to connect the pipes
+
+Keys:
   q: exit
   n: new game (generate and shuffle)
   g: generate
   s: shuffle
   +: increase size
   -: decrease size
+  d: use DFS generation algorithm
+  u: use union-find generation algorithm
   @.";
   if _DEBUG then Random.init 42 else Random.self_init ();
   set_size 5;
@@ -225,10 +233,10 @@ let () =
       | 'n' -> printf "New game@."; restart ()
       | 'g' -> restart ~show:true ()
       | 's' -> shuffle ()
-      | 'd' -> printf "Algo is DFS@."; algo := Adfs
-      | 'u' -> printf "Algo is Union-Find@."; algo := Auf
       | '+' -> set_size (state.size + 1); restart ()
       | '-' -> if state.size > 3 then (set_size (state.size - 1); restart ())
+      | 'd' -> printf "Algo is DFS@."; algo := Adfs
+      | 'u' -> printf "Algo is Union-Find@."; algo := Auf
       | _ -> ()
     else if st.button then (
       let x, y = st.mouse_x, st.mouse_y in

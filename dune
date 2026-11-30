@@ -256,6 +256,16 @@
  (modules test_matrix)
  (libraries matrix))
 
+(library
+ (name maze)
+ (modules maze)
+ (libraries grid uf))
+(executable
+ (name test_maze)
+ (modules test_maze)
+ (promote (until-clean))
+ (libraries maze graphics))
+
 (executable
  (name morris)
  (flags ())
