@@ -1,6 +1,7 @@
 
 open Format
 open Graphics
+open Maze
 module UF = Uf.Int
 
 let _DEBUG = false
@@ -10,8 +11,6 @@ let wsize = 800
 let () =
   open_graph (Printf.sprintf " %dx%d" wsize wsize);
   auto_synchronize false
-
-type tile = { n: bool; w: bool; s: bool; e: bool }
 
 let rotr t = { e = t.n; s = t.e; w = t.s; n = t.w }
 let rotl t = { n = t.e; e = t.s; s = t.w; w = t.n }
@@ -130,54 +129,13 @@ let shuffle () =
   state.game <- true;
   draw ()
 
-type algo = Adfs | Auf
-let algo = ref Adfs
+type algo = Adfs | Auf | Awilson
+let algo = ref Awilson
 
-(* perfect maze using a random DFS from `start` *)
-let gen_dfs start connect =
-  let g = state.grid in
-  let open Grid in
-  let rec dfs ?from p = if get g p == empty then (
-    dprintf "  p = %d,%d@." (fst p) (snd p);
-    (match from with None -> () | Some f ->
-       dprintf "    from %d,%d@." (fst f) (snd f);
-       connect f p);
-    let s = fold4 (fun q t s -> if t == empty then q::s else s)
-              g p [] in
-    shuffle_list s |> Array.iter @@ fun q -> dfs ~from:p q
-    ) in
-  dfs start
-
-(* perfect maze using Union-Find
-   ensures that `start` has a single neighbor *)
-let gen_uf start connect =
-  let open Grid in
-  (* 1. build all possible connections *)
-  let walls = ref [] in
-  let walls_start = ref [] in
-  let add p q =
-    if p = start || q = start then
-      walls_start := (p, q) :: !walls_start
-    else
-      walls := (p, q) :: !walls in
-  for i = 0 to state.size - 1 do
-    for j = 0 to state.size - 1 do
-      let p = i, j in
-      if j < state.size - 1 then add p (east p);
-      if i < state.size - 1 then add p (south p)
-    done
-  done;
-  walls := random_list !walls_start :: !walls;
-  (* 2. consider them in a random order, and connect if not yet *)
-  let n = state.size * state.size in
-  let uf = UF.create n in
-  let cell (i, j) = i * state.size + j in
-  let connect (p, q) =
-    let cp = cell p and cq = cell q in
-    if not (UF.same_class uf cp cq) then (
-      connect p q; UF.union uf cp cq
-    ) in
-  shuffle_list !walls |> Array.iter connect
+let generate () =
+  let f = match !algo with Adfs -> gen_dfs | Auf -> gen_uf | Awilson -> gen_wilson in
+  let maze = f ~height:state.size ~width:state.size ~start:state.start () in
+  state.grid <- maze.grid
 
 let restart ?(show=false) () =
   state.game <- false;
@@ -198,7 +156,7 @@ let restart ?(show=false) () =
     if south f = p then (set_south f; set_north p) else
     if west  f = p then (set_west  f; set_east  p) else
     if east  f = p then (set_east  f; set_west  p) else assert false in
-  (match !algo with Adfs -> gen_dfs | Auf -> gen_uf) start connect;
+  generate ();
   if not show then shuffle ();
   draw ()
 
@@ -237,7 +195,8 @@ Keys:
       | '-' -> if state.size > 3 then (set_size (state.size - 1); restart ())
       | 'd' -> printf "Algo is DFS@."; algo := Adfs
       | 'u' -> printf "Algo is Union-Find@."; algo := Auf
-      | _ -> ()
+      | 'w' -> printf "Algo is Wilson@."; algo := Awilson
+     | _ -> ()
     else if st.button then (
       let x, y = st.mouse_x, st.mouse_y in
       let i, j as p = (wsize - y) / state.step, x / state.step in

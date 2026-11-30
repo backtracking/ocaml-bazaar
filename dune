@@ -321,7 +321,7 @@
  (name pipes)
  (promote (until-clean))
  (modules pipes)
- (libraries graphics grid uf))
+ (libraries graphics grid maze uf))
 
 (library
  (name pmpq)
