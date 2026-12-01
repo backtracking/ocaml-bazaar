@@ -97,9 +97,9 @@ let run_wilson ~height ~width ~start g =
     connect g p q;
     if not tree.(cell q) then add q
   in
-  let all = fold (fun p _ acc -> p :: acc) g [] in
+  let all = fold (fun p _ acc -> p :: acc) g [] |> shuffle_list in
   let run p = if not tree.(cell p) then (walk p; add p) in
-  List.iter run all
+  Array.iter run all
 
 let wrapper f ~height ~width ?(start=0,0) () =
   let grid = create ~height ~width in
@@ -145,4 +145,6 @@ let check {grid=g} =
     if j < w-1 then (let q = east  p in check_horiz p tp q (get g q));
     if i < h-1 then (let q = south p in check_vert  p tp q (get g q))
   in
-  iter check_doors g
+  iter check_doors g;
+  if UF.num_classes uf <> 1 then error "more than one component"
+
