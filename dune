@@ -516,6 +516,13 @@
  (libraries vga))
 
 (executable
+ (name wilson)
+ (flags ())
+ (promote (until-clean))
+ (modules wilson)
+ (libraries unix graphics grid))
+
+(executable
  (name word5)
  (flags ())
  (promote (until-clean))
