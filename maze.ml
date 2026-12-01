@@ -71,14 +71,7 @@ let run_uf ~height ~width ~start g =
     ) in
   shuffle_list !walls |> Array.iter connect
 
-module S = Set.Make(struct type t = position let equal = (=) let compare = compare end)
 let print_position fmt (i,j) = Format.fprintf fmt "%d,%d" i j
-
-let random_set s =
-  let exception Found of position in
-  let i = ref (Random.int (S.cardinal s)) in
-  try S.iter (fun x -> if !i = 0 then raise (Found x); decr i) s; assert false
-  with Found x -> x
 
 (* Ref:
      David Bruce Wilson.
@@ -98,18 +91,15 @@ let run_wilson ~height ~width ~start g =
     next.(cell p) <- q;
     walk q
   ) in
-  let todo = ref (fold (fun p _ s -> S.add p s) g S.empty
-                  |> S.remove start) in
   let rec add p =
-    tree.(cell p) <- true; todo := S.remove p !todo;
+    tree.(cell p) <- true;
     let q = next.(cell p) in
     connect g p q;
     if not tree.(cell q) then add q
   in
-  while S.cardinal !todo > 0 do
-    let p = random_set !todo in
-    walk p; add p
-  done
+  let all = fold (fun p _ acc -> p :: acc) g [] in
+  let run p = if not tree.(cell p) then (walk p; add p) in
+  List.iter run all
 
 let wrapper f ~height ~width ?(start=0,0) () =
   let grid = create ~height ~width in
@@ -121,3 +111,38 @@ type generator = height:int -> width:int -> ?start:Grid.position -> unit -> maze
 let gen_dfs    = wrapper run_dfs
 let gen_uf     = wrapper run_uf
 let gen_wilson = wrapper run_wilson
+
+let check {grid=g} =
+  let h = height g and w = width g in
+  let error f = Format.kasprintf failwith ("@[" ^^ f ^^ "@]") in
+  let bad_door s p = error "bad door %s at %a" s print_position p in
+  let check_edges (i,j as p) t =
+    if i = 0   && t.n then bad_door "north" p;
+    if i = h-1 && t.s then bad_door "south" p;
+    if j = 0   && t.w then bad_door "west"  p;
+    if j = w-1 && t.e then bad_door "east"  p;
+  in
+  iter check_edges g;
+  let n = h * w in
+  let cell (i,j) = i * w + j in
+  let uf = UF.create n in
+  let connect p q =
+    let cp = cell p and cq = cell q in
+    if UF.same_class uf cp cq then
+      error "cycle between %a and %a" print_position p print_position q;
+    UF.union uf cp cq
+  in
+  let bad_door s p = error "inconsistent %s door at %a" s print_position p in
+  let check_horiz p tp q tq =
+    if tp.e <> tq.w then bad_door "east" p;
+    if tp.e then connect p q
+  in
+  let check_vert p tp q tq =
+    if tp.s <> tq.n then bad_door "south" p;
+    if tp.s then connect p q
+  in
+  let check_doors (i,j as p) tp =
+    if j < w-1 then (let q = east  p in check_horiz p tp q (get g q));
+    if i < h-1 then (let q = south p in check_vert  p tp q (get g q))
+  in
+  iter check_doors g

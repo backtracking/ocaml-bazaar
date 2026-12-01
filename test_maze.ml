@@ -62,7 +62,7 @@ let draw maze =
   Grid.iter draw_tile maze.grid;
   set_color red;
   let x, y = xy maze.start in
-  fill_circle (x + step/2) (y + step/2) (2 * pen)
+  fill_circle (x + step/2) (y + step/2) (1 * pen)
 
 let start = ref None
 
@@ -73,6 +73,7 @@ let restart () =
   | Auf     -> gen_uf
   | Awilson -> gen_wilson in
   let maze = gen ~height ~width ?start:!start () in
+  check maze;
   let i,j = maze.start in
   printf "start = %d,%d@." i j;
   draw maze
