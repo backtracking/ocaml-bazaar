@@ -32,13 +32,7 @@ let () =
 
 let height = !height and width = !width
 let () = printf "size %dx%d@." height width
-let () = match !seed with
-  | Some s -> Random.init s
-  | None when !debug -> ()
-  | None -> Random.self_init ();
-            let s = Random.bits () in
-            printf "seed %d@." s;
-            Random.init s
+let () = Seed.set ?seed:!seed ()
 
 let step = !window_size / max height width
 let pen = max 1 (step / 5)
@@ -57,8 +51,8 @@ let move p =
   Unix.sleepf !sleep;
   show ~color:white p
 
-let connect p q =
-  set_color red;
+let connect ~color p q =
+  set_color color;
   let x1,y1 = ctr p in
   let x2,y2 = ctr q in
   moveto x1 y1; lineto x2 y2
@@ -67,6 +61,11 @@ let random_list l =
   List.nth l (Random.int (List.length l))
 let shuffle_list l =
   let a = Array.of_list l in Array.shuffle ~rand:Random.int a; a
+
+let next_color =
+  let colors = [| black; red; green; blue; yellow; cyan; magenta |] in
+  let next = ref 0 in
+  fun () -> next := (!next + 1) mod 7; colors.(!next)
 
 let wilson () =
   let n = height * width in
@@ -84,18 +83,19 @@ let wilson () =
     next.(cell p) <- q;
     walk (len+1) q
   ) in
-  let rec add p =
+  let rec add ~color p =
     tree.(cell p) <- true;
     let q = next.(cell p) in
-    connect p q;
-    if not tree.(cell q) then add q
+    connect ~color p q;
+    if not tree.(cell q) then add ~color q
   in
   let all = fold (fun p _ acc -> p :: acc) grid [] |> shuffle_list in
   let run p = if not tree.(cell p) then (
     let len = walk 1 p in
     printf "walk of length %d@." len;
-    show ~color:red p;
-    add p
+    let color = next_color () in
+    show ~color p;
+    add ~color p
   ) in
   Array.iter run all
 

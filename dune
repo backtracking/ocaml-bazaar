@@ -264,7 +264,7 @@
  (name test_maze)
  (modules test_maze)
  (promote (until-clean))
- (libraries maze graphics))
+ (libraries seed maze graphics))
 
 (executable
  (name morris)
@@ -399,6 +399,10 @@
  (name rule110)
  (modules rule110))
 
+(library
+ (name seed)
+ (modules seed))
+
 (executable
  (name sieve)
  (modules sieve))
@@ -520,7 +524,7 @@
  (flags ())
  (promote (until-clean))
  (modules wilson)
- (libraries unix graphics grid))
+ (libraries seed unix graphics grid))
 
 (executable
  (name word5)

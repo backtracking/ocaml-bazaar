@@ -34,13 +34,7 @@ let () =
 
 let height = !height and width = !width
 let () = printf "size %dx%d@." height width
-let () = match !seed with
-  | Some s -> Random.init s
-  | None when !debug -> ()
-  | None -> Random.self_init ();
-            let s = Random.bits () in
-            printf "seed %d@." s;
-            Random.init s
+let () = Seed.set ?seed:!seed ()
 
 let step = !window_size / max height width
 let pen = max 1 (step / 5)
